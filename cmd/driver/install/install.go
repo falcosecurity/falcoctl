@@ -134,6 +134,12 @@ func (o *driverInstallOptions) RunDriverInstall(ctx context.Context) (string, er
 		return "", nil
 	}
 
+	// With --download=false (native installation) the module must persist in DKMS,
+	// so an inconsistent DKMS installation is an error. Otherwise (e.g. driver-loader
+	// containers) the built module is loaded directly and DKMS persistence is not required.
+	// Capture the user's choice before download gets disabled for unsupported systems below.
+	requireDKMSInstall := !o.Download
+
 	if o.Distro.String() == driverdistro.UndeterminedDistro {
 		if o.Compile {
 			o.Download = false
@@ -188,7 +194,8 @@ func (o *driverInstallOptions) RunDriverInstall(ctx context.Context) (string, er
 		if !o.Printer.DisableStyling {
 			o.Printer.Spinner, _ = o.Printer.Spinner.Start("Trying to build the driver")
 		}
-		dest, err = driverdistro.Build(ctx, o.Distro, o.Printer.WithWriter(&buf), o.Kr, o.Driver.Name, o.Driver.Type, o.Driver.Version, o.DownloadHeaders)
+		dest, err = driverdistro.Build(ctx, o.Distro, o.Printer.WithWriter(&buf), o.Kr, o.Driver.Name, o.Driver.Type,
+			o.Driver.Version, o.DownloadHeaders, requireDKMSInstall)
 		if o.Printer.Spinner != nil {
 			_ = o.Printer.Spinner.Stop()
 		}
