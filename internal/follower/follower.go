@@ -54,6 +54,9 @@ type Follower struct {
 	tag           string
 	tmpDir        string
 	currentDigest string
+	// startupWait waits for the startup jitter delay. It is sleepWithContext
+	// by default and can be replaced in tests.
+	startupWait func(ctx context.Context, d time.Duration) error
 	*ocipuller.Puller
 	*Config
 	logger *pterm.Logger
@@ -145,6 +148,7 @@ func New(ref string, printer *output.Printer, conf *Config) (*Follower, error) {
 		ref:           ref,
 		tag:           tag,
 		tmpDir:        tmpDir,
+		startupWait:   sleepWithContext,
 		Puller:        puller,
 		Config:        conf,
 		logger:        printer.Logger,
@@ -189,7 +193,7 @@ func (f *Follower) Follow(ctx context.Context) {
 			val, _ := rand.Int(rand.Reader, big.NewInt(maxDelay.Nanoseconds()+1))
 			delay := time.Duration(val.Int64())
 			f.logger.Debug("Delaying first check for new artifact version", f.logger.Args("followerName", f.ref, "delay", delay))
-			if err := sleepWithContext(ctx, delay); err != nil {
+			if err := f.startupWait(ctx, delay); err != nil {
 				f.stop()
 				return
 			}
