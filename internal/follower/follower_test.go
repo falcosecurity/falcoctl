@@ -448,9 +448,27 @@ func TestFollowStopsWhenCanceledDuringStartupJitter(t *testing.T) {
 	f, err := New("ghcr.io/falcosecurity/rules/my_rule:0.1.0", printer, &config)
 	require.NoError(t, err)
 
+	// Replace the jitter sleep with a wait that signals when it starts and only
+	// returns when the context is canceled. Whatever the random delay is, the
+	// follower is inside the startup wait when the test cancels it, so it never
+	// goes on to the resync loop (Resync is nil here).
+	waiting := make(chan struct{})
+	f.startupWait = func(ctx context.Context, _ time.Duration) error {
+		close(waiting)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	wg.Add(1)
 	go f.Follow(ctx)
+
+	select {
+	case <-waiting:
+	case <-time.After(2 * time.Second):
+		t.Fatal("follower did not start the startup jitter wait")
+	}
 	cancel()
 
 	done := make(chan struct{})
