@@ -14,7 +14,7 @@ require (
 	github.com/docker/cli v29.10.1+incompatible
 	github.com/falcosecurity/driverkit v0.23.2
 	github.com/go-oauth2/oauth2/v4 v4.6.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-containerregistry v0.22.1
 	github.com/gookit/color v1.6.3
 	github.com/mattn/go-isatty v0.0.24
