@@ -18,48 +18,99 @@
 package driverdistro
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/falcosecurity/driverkit/pkg/kernelrelease"
+	"github.com/pterm/pterm"
 	"github.com/stretchr/testify/require"
+
+	"github.com/falcosecurity/falcoctl/pkg/output"
 )
 
-func TestVerifyDKMSInstallation(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		status string
-		fail   bool
-		wantOK bool
-	}{
-		{name: "installed", status: "falco/11.0.0+driver, 6.1.0, x86_64: installed\n", wantOK: true},
-		{name: "only built", status: "falco/11.0.0+driver, 6.1.0, x86_64: built\n"},
-		{name: "missing"},
-		{name: "inconsistent", status: "falco/11.0.0+driver, 6.1.0, x86_64: installed (WARNING! Diff between built and installed module!)\n"},
-		{name: "status command failed", fail: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			bin := t.TempDir()
-			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-			t.Setenv("FALCOCTL_TEST_DKMS_STATUS", tc.status)
-			script := `#!/bin/sh
+// fakeDKMS puts a dkms script in PATH that prints status for the test driver.
+func fakeDKMS(t *testing.T, status string, fail bool) kernelrelease.KernelRelease {
+	t.Helper()
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FALCOCTL_TEST_DKMS_STATUS", status)
+	script := `#!/bin/sh
 [ "$*" = 'status -m falco -v 11.0.0+driver -k 6.1.0 -a x86_64' ] || exit 2
 printf '%s' "$FALCOCTL_TEST_DKMS_STATUS"
 `
-			if tc.fail {
-				script += "exit 1\n"
+	if fail {
+		script += "exit 1\n"
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "dkms"), []byte(script), 0o755))
+	kr := kernelrelease.FromString("6.1.0")
+	kr.Architecture = kernelrelease.ArchitectureAmd64
+	return kr
+}
+
+func TestCheckDKMSInstallation(t *testing.T) {
+	const (
+		inconsistent = "falco/11.0.0+driver, 6.1.0, x86_64: installed (WARNING! Diff between built and installed module!)\n"
+		built        = "falco/11.0.0+driver, 6.1.0, x86_64: built\n"
+	)
+	for _, tc := range []struct {
+		name    string
+		status  string
+		require bool
+		wantOK  bool
+	}{
+		{name: "inconsistent tolerated", status: inconsistent, wantOK: true},
+		{name: "inconsistent required", status: inconsistent, require: true},
+		{name: "only built tolerated is still an error", status: built},
+		{name: "only built required", status: built, require: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kr := fakeDKMS(t, tc.status, false)
+			var logs bytes.Buffer
+			printer := output.NewPrinter(pterm.LogLevelInfo, pterm.LogFormatterJSON, &logs)
+			err := checkDKMSInstallation(context.Background(), printer, "falco", "11.0.0+driver", kr, tc.require)
+			if tc.wantOK {
+				require.NoError(t, err)
+				require.Contains(t, logs.String(), "installed module differs from the built one")
+				return
 			}
-			require.NoError(t, os.WriteFile(filepath.Join(bin, "dkms"), []byte(script), 0o755))
-			kr := kernelrelease.FromString("6.1.0")
-			kr.Architecture = kernelrelease.ArchitectureAmd64
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestVerifyDKMSInstallation(t *testing.T) {
+	const (
+		installed    = "falco/11.0.0+driver, 6.1.0, x86_64: installed\n"
+		inconsistent = "falco/11.0.0+driver, 6.1.0, x86_64: installed (WARNING! Diff between built and installed module!)\n"
+	)
+	for _, tc := range []struct {
+		name             string
+		status           string
+		fail             bool
+		wantOK           bool
+		wantInconsistent bool
+	}{
+		{name: "installed", status: installed, wantOK: true},
+		{name: "only built", status: "falco/11.0.0+driver, 6.1.0, x86_64: built\n"},
+		{name: "missing"},
+		{name: "inconsistent", status: inconsistent, wantInconsistent: true},
+		{name: "inconsistent then installed", status: inconsistent + installed, wantOK: true},
+		{name: "installed lookalike", status: "falco/11.0.0+driver, 6.1.0, x86_64: installed-weak\n"},
+		{name: "status command failed", fail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kr := fakeDKMS(t, tc.status, tc.fail)
 			err := verifyDKMSInstallation(context.Background(), "falco", "11.0.0+driver", kr)
 			if tc.wantOK {
 				require.NoError(t, err)
-			} else {
-				require.Error(t, err)
+				return
 			}
+			require.Error(t, err)
+			require.Equal(t, tc.wantInconsistent, errors.Is(err, ErrDKMSInconsistent))
 		})
 	}
 }

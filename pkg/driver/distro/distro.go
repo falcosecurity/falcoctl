@@ -51,6 +51,9 @@ var (
 	ErrUnsupported = errors.New("failed to determine distro")
 	// ErrAlreadyPresent is the error returned when a driver is already present on filesystem.
 	ErrAlreadyPresent = errors.New("driver already present")
+	// ErrDKMSInconsistent is the error returned when DKMS reports the driver as installed,
+	// but the installed module differs from the one it built (e.g. "installed (WARNING! ...)").
+	ErrDKMSInconsistent = errors.New("inconsistent DKMS installation")
 )
 
 // Distro is the common interface used by distro-specific implementations.
@@ -158,6 +161,9 @@ func copyDataToLocalPath(destination string, src io.ReadCloser) error {
 }
 
 // Build will try to build the desired driver for the specified distro and kernel release.
+// When requireDKMSInstall is true, an inconsistent DKMS installation (the installed module
+// differs from the built one) is an error; otherwise it is only reported as a warning,
+// since the built module is the one returned for loading.
 //
 //nolint:gocritic // the method shall not be able to modify kr
 func Build(ctx context.Context,
@@ -168,6 +174,7 @@ func Build(ctx context.Context,
 	driverType drivertype.DriverType,
 	driverVer string,
 	downloadHeaders bool,
+	requireDKMSInstall bool,
 ) (string, error) {
 	printer.Logger.Info("Trying to compile the requested driver")
 	driverFileName := toFilename(d, &kr, driverName, driverType)
@@ -201,7 +208,27 @@ func Build(ctx context.Context,
 	}
 	// The local builder can reuse a previously built artifact after its install
 	// script fails. Check the installation, not just the existence of that file.
-	return destPath, verifyDKMSInstallation(ctx, driverName, driverVer, kr)
+	return destPath, checkDKMSInstallation(ctx, printer, driverName, driverVer, kr, requireDKMSInstall)
+}
+
+// checkDKMSInstallation verifies the DKMS installation and, unless requireDKMSInstall is set,
+// downgrades an inconsistent installation to a warning.
+//
+//nolint:gocritic // the method shall not be able to modify kr
+func checkDKMSInstallation(ctx context.Context,
+	printer *output.Printer,
+	driverName, driverVer string,
+	kr kernelrelease.KernelRelease,
+	requireDKMSInstall bool,
+) error {
+	err := verifyDKMSInstallation(ctx, driverName, driverVer, kr)
+	if err != nil && !requireDKMSInstall && errors.Is(err, ErrDKMSInconsistent) {
+		printer.Logger.Warn("DKMS reports that the installed module differs from the built one. "+
+			"Using the built module; a later modprobe may load a different one.",
+			printer.Logger.Args("err", err.Error()))
+		return nil
+	}
+	return err
 }
 
 //nolint:gocritic,gosec // Kernel metadata is read-only; DKMS arguments are passed without a shell.
@@ -211,11 +238,25 @@ func verifyDKMSInstallation(ctx context.Context, driverName, driverVer string, k
 	if err != nil {
 		return fmt.Errorf("checking DKMS installation: %w: %s", err, strings.TrimSpace(string(out)))
 	}
+	inconsistent := ""
 	for line := range strings.SplitSeq(string(out), "\n") {
 		_, status, ok := strings.Cut(line, ":")
-		if ok && strings.TrimSpace(status) == "installed" {
+		if !ok {
+			continue
+		}
+		status = strings.TrimSpace(status)
+		if status == "installed" {
 			return nil
 		}
+		// DKMS appends a parenthesized warning when the installed module differs
+		// from the built one, e.g. "installed (WARNING! Diff between built and installed module!)".
+		if suffix, found := strings.CutPrefix(status, "installed "); found && inconsistent == "" {
+			inconsistent = strings.TrimSpace(suffix)
+		}
+	}
+	if inconsistent != "" {
+		return fmt.Errorf("driver %s/%s for kernel %s: %w: %s",
+			driverName, driverVer, kr.String(), ErrDKMSInconsistent, inconsistent)
 	}
 	return fmt.Errorf("driver %s/%s is not installed in DKMS for kernel %s: %s",
 		driverName, driverVer, kr.String(), strings.TrimSpace(string(out)))
