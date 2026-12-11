@@ -16,10 +16,14 @@
 package puller_test
 
 import (
+	"errors"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"testing/iotest"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -30,6 +34,7 @@ import (
 	"github.com/falcosecurity/falcoctl/pkg/oci/authn"
 	ocipuller "github.com/falcosecurity/falcoctl/pkg/oci/puller"
 	"github.com/falcosecurity/falcoctl/pkg/output"
+	testutils "github.com/falcosecurity/falcoctl/pkg/test"
 )
 
 var _ = Describe("Puller", func() {
@@ -353,3 +358,68 @@ var _ = Describe("Puller", func() {
 		})
 	})
 })
+
+// "artifact follow" calls these on every check, so a body left open leaks a
+// connection each time.
+var _ = Describe("Puller response bodies", func() {
+	var (
+		counter *testutils.BodyCounter
+		puller  *ocipuller.Puller
+	)
+
+	BeforeEach(func() {
+		counter = &testutils.BodyCounter{}
+		puller = ocipuller.NewPuller(counter.Client(), true, nil)
+	})
+
+	It("are all closed by Descriptor", func() {
+		_, err := puller.Descriptor(ctx, pluginMultiPlatformRef)
+		Expect(err).ShouldNot(HaveOccurred())
+		Expect(counter.Unclosed()).To(BeZero())
+	})
+
+	It("are all closed by Pull", func() {
+		_, err := puller.Pull(ctx, pluginMultiPlatformRef, GinkgoT().TempDir(), "linux", "amd64")
+		Expect(err).ShouldNot(HaveOccurred())
+		Expect(counter.Unclosed()).To(BeZero())
+	})
+
+	It("are all closed by RawManifest", func() {
+		_, err := puller.RawManifest(ctx, pluginMultiPlatformRef, "linux", "amd64")
+		Expect(err).ShouldNot(HaveOccurred())
+		Expect(counter.Unclosed()).To(BeZero())
+	})
+
+	It("are all closed by RawConfigLayer when reading the config fails", func() {
+		readErr := errors.New("config blob cut short")
+		counter.Next = roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			resp, err := http.DefaultTransport.RoundTrip(req)
+			if err == nil && req.Method == http.MethodGet && strings.Contains(req.URL.Path, "/blobs/") {
+				resp.Body = struct {
+					io.Reader
+					io.Closer
+				}{iotest.ErrReader(readErr), resp.Body}
+			}
+			return resp, err
+		})
+		_, err := puller.RawConfigLayer(ctx, rulesRef, "", "")
+		Expect(err).Should(MatchError(readErr))
+		Expect(counter.Unclosed()).To(BeZero())
+	})
+
+	It("are all closed by oci.Platforms", func() {
+		// Platforms always uses HTTPS; the local registry serves plain HTTP.
+		counter.Next = roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			req.URL.Scheme = "http"
+			return http.DefaultTransport.RoundTrip(req)
+		})
+		platforms, err := oci.Platforms(ctx, pluginMultiPlatformRef, counter.Client())
+		Expect(err).ShouldNot(HaveOccurred())
+		Expect(platforms).To(HaveKey("linux-amd64"))
+		Expect(counter.Unclosed()).To(BeZero())
+	})
+})
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }

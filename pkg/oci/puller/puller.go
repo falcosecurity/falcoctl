@@ -69,10 +69,12 @@ func (p *Puller) Pull(ctx context.Context, ref, destDir, os, arch string) (*oci.
 		repo.Reference.Reference = oci.DefaultTag
 	}
 
-	refDesc, _, err := repo.FetchReference(ctx, ref)
+	refDesc, refReader, err := repo.FetchReference(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
+	// Only the descriptor is needed, but the body must be closed to release the connection.
+	_ = refReader.Close()
 
 	copyOpts := oras.CopyOptions{}
 	copyOpts.Concurrency = 1
@@ -130,10 +132,14 @@ func (p *Puller) Descriptor(ctx context.Context, ref string) (*v1.Descriptor, er
 		return nil, err
 	}
 
-	desc, _, err := repo.FetchReference(ctx, ref)
+	desc, descReader, err := repo.FetchReference(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
+	// Only the descriptor is needed. The body must still be closed, or the
+	// connection behind it is never released: "artifact follow" calls this
+	// for every ref on every check.
+	_ = descReader.Close()
 	return &desc, nil
 }
 
@@ -232,6 +238,8 @@ func (p *Puller) RawManifest(ctx context.Context, ref, os, arch string) ([]byte,
 		if err != nil {
 			return nil, fmt.Errorf("unable to fetch manifest desc with digest %s: %w", desc.Digest.String(), err)
 		}
+		// The deferred Close calls above hold the index reader, not this one.
+		defer manifestReader.Close()
 	}
 
 	manifestBytes, err := io.ReadAll(manifestReader)
@@ -284,13 +292,10 @@ func (p *Puller) RawConfigLayer(ctx context.Context, ref, os, arch string) ([]by
 	if err != nil {
 		return nil, err
 	}
+	defer rc.Close()
 
 	configBytes, err := io.ReadAll(rc)
 	if err != nil {
-		return nil, err
-	}
-
-	if err := rc.Close(); err != nil {
 		return nil, err
 	}
 
