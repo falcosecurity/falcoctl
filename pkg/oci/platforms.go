@@ -34,10 +34,12 @@ func Platforms(ctx context.Context, ref string, client remote.Client) (map[strin
 		return nil, err
 	}
 
-	refDesc, _, err := repo.FetchReference(ctx, ref)
+	refDesc, refReader, err := repo.FetchReference(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
+	// Only the descriptor is needed, but the body must be closed to release the connection.
+	_ = refReader.Close()
 
 	if refDesc.MediaType != v1.MediaTypeImageIndex {
 		return nil, fmt.Errorf("reference does not point to an index")
@@ -47,6 +49,7 @@ func Platforms(ctx context.Context, ref string, client remote.Client) (map[strin
 	if err != nil {
 		return nil, fmt.Errorf("unable to fetch descriptor: %w", err)
 	}
+	defer indexReader.Close()
 
 	indexBytes, err := io.ReadAll(indexReader)
 	if err != nil {
