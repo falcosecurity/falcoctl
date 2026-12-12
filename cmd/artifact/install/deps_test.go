@@ -61,7 +61,10 @@ func TestResolveDeps(t *testing.T) {
 		ref2           = "ref2:4.5.6"
 		dep1           = "dep1:1.2.3"
 		dep1Compatible = "dep1:1.3.0"
-		alt1           = "alt1:2.5.0"
+		alt1Version    = "2.5.0"
+		alt1           = "alt1:" + alt1Version
+		dep2Version    = "1.0.0"
+		dep2           = "dep2:" + dep2Version
 	)
 
 	refResolver := refResolver(func(ref string) (string, error) {
@@ -221,14 +224,14 @@ func TestResolveDeps(t *testing.T) {
 							{
 								Name:         "dep1",
 								Version:      "1.2.3",
-								Alternatives: []oci.Dependency{{Name: "alt1", Version: "2.5.0"}},
+								Alternatives: []oci.Dependency{{Name: "alt1", Version: alt1Version}},
 							}},
 					}, nil
 				case alt1:
 					return &oci.ArtifactConfig{
 						Name:         "alt1",
-						Version:      "2.5.0",
-						Dependencies: []oci.ArtifactDependency{{Name: "dep2", Version: "1.0.0"}},
+						Version:      alt1Version,
+						Dependencies: []oci.ArtifactDependency{{Name: "dep2", Version: dep2Version}},
 					}, nil
 				}
 				splittedRef := strings.Split(ref, ":")
@@ -238,7 +241,7 @@ func TestResolveDeps(t *testing.T) {
 					// no dependencies here
 				}, nil
 			}),
-			expectedOutRef: []string{ref1, alt1, "dep2:1.0.0"},
+			expectedOutRef: []string{ref1, alt1, dep2},
 			expectedErr:    nil,
 		},
 		{
