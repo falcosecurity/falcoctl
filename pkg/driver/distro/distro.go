@@ -17,6 +17,7 @@
 package driverdistro
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -30,7 +31,6 @@ import (
 	"github.com/falcosecurity/driverkit/cmd"
 	"github.com/falcosecurity/driverkit/pkg/driverbuilder"
 	"github.com/falcosecurity/driverkit/pkg/kernelrelease"
-	"golang.org/x/net/context"
 	"gopkg.in/ini.v1"
 
 	"github.com/falcosecurity/falcoctl/internal/utils"
