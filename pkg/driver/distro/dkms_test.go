@@ -18,7 +18,6 @@
 package driverdistro
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -26,10 +25,7 @@ import (
 	"testing"
 
 	"github.com/falcosecurity/driverkit/pkg/kernelrelease"
-	"github.com/pterm/pterm"
 	"github.com/stretchr/testify/require"
-
-	"github.com/falcosecurity/falcoctl/pkg/output"
 )
 
 // fakeDKMS puts a dkms script in PATH that prints status for the test driver.
@@ -51,41 +47,13 @@ printf '%s' "$FALCOCTL_TEST_DKMS_STATUS"
 	return kr
 }
 
-func TestCheckDKMSInstallation(t *testing.T) {
-	const (
-		inconsistent = "falco/11.0.0+driver, 6.1.0, x86_64: installed (WARNING! Diff between built and installed module!)\n"
-		built        = "falco/11.0.0+driver, 6.1.0, x86_64: built\n"
-	)
-	for _, tc := range []struct {
-		name    string
-		status  string
-		require bool
-		wantOK  bool
-	}{
-		{name: "inconsistent tolerated", status: inconsistent, wantOK: true},
-		{name: "inconsistent required", status: inconsistent, require: true},
-		{name: "only built tolerated is still an error", status: built},
-		{name: "only built required", status: built, require: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			kr := fakeDKMS(t, tc.status, false)
-			var logs bytes.Buffer
-			printer := output.NewPrinter(pterm.LogLevelInfo, pterm.LogFormatterJSON, &logs)
-			err := checkDKMSInstallation(context.Background(), printer, "falco", "11.0.0+driver", kr, tc.require)
-			if tc.wantOK {
-				require.NoError(t, err)
-				require.Contains(t, logs.String(), "installed module differs from the built one")
-				return
-			}
-			require.Error(t, err)
-		})
-	}
-}
-
 func TestVerifyDKMSInstallation(t *testing.T) {
 	const (
-		installed    = "falco/11.0.0+driver, 6.1.0, x86_64: installed\n"
-		inconsistent = "falco/11.0.0+driver, 6.1.0, x86_64: installed (WARNING! Diff between built and installed module!)\n"
+		prefix       = "falco/11.0.0+driver, 6.1.0, x86_64: "
+		installed    = prefix + "installed\n"
+		diff         = "(WARNING! Diff between built and installed module!)"
+		missing      = "(WARNING! Missing some built modules!)"
+		inconsistent = prefix + "installed " + diff + "\n"
 	)
 	for _, tc := range []struct {
 		name             string
@@ -98,6 +66,12 @@ func TestVerifyDKMSInstallation(t *testing.T) {
 		{name: "only built", status: "falco/11.0.0+driver, 6.1.0, x86_64: built\n"},
 		{name: "missing"},
 		{name: "inconsistent", status: inconsistent, wantInconsistent: true},
+		{name: "inconsistent dkms 3", status: prefix + "installed (Differences between built and installed modules)\n", wantInconsistent: true},
+		{name: "inconsistent with original module", status: prefix + "installed (original_module exists) " + diff + "\n", wantInconsistent: true},
+		{name: "missing modules", status: prefix + "installed " + missing + "\n"},
+		{name: "missing modules dkms 3", status: prefix + "installed (Built modules are missing in the kernel modules folder)\n"},
+		{name: "missing and inconsistent", status: prefix + "installed " + missing + " " + diff + "\n"},
+		{name: "unknown note", status: prefix + "installed (original_module exists)\n"},
 		{name: "inconsistent then installed", status: inconsistent + installed, wantOK: true},
 		{name: "installed lookalike", status: "falco/11.0.0+driver, 6.1.0, x86_64: installed-weak\n"},
 		{name: "status command failed", fail: true},

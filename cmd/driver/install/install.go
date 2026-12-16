@@ -31,6 +31,7 @@ import (
 	driverdistro "github.com/falcosecurity/falcoctl/pkg/driver/distro"
 	driverkernel "github.com/falcosecurity/falcoctl/pkg/driver/kernel"
 	"github.com/falcosecurity/falcoctl/pkg/options"
+	"github.com/falcosecurity/falcoctl/pkg/output"
 )
 
 type driverDownloadOptions struct {
@@ -194,8 +195,7 @@ func (o *driverInstallOptions) RunDriverInstall(ctx context.Context) (string, er
 		if !o.Printer.DisableStyling {
 			o.Printer.Spinner, _ = o.Printer.Spinner.Start("Trying to build the driver")
 		}
-		dest, err = driverdistro.Build(ctx, o.Distro, o.Printer.WithWriter(&buf), o.Kr, o.Name, o.Type,
-			o.Version, o.DownloadHeaders, requireDKMSInstall)
+		dest, err = driverdistro.Build(ctx, o.Distro, o.Printer.WithWriter(&buf), o.Kr, o.Name, o.Type, o.Version, o.DownloadHeaders)
 		if o.Printer.Spinner != nil {
 			_ = o.Printer.Spinner.Stop()
 		}
@@ -208,10 +208,24 @@ func (o *driverInstallOptions) RunDriverInstall(ctx context.Context) (string, er
 			o.Printer.DefaultText.Print(buf.String())
 		}
 		buf.Reset()
+		// Logged here rather than in Build, whose logger writes to the build output above.
+		err = tolerateDKMSInconsistency(o.Printer, err, requireDKMSInstall)
 		if err == nil {
 			return dest, nil
 		}
 	}
 
 	return o.Driver.Name, fmt.Errorf("failed: %w", err)
+}
+
+// tolerateDKMSInconsistency downgrades an inconsistent DKMS installation to a warning, unless
+// the module is required to persist in DKMS.
+func tolerateDKMSInconsistency(printer *output.Printer, err error, requireDKMSInstall bool) error {
+	if requireDKMSInstall || !errors.Is(err, driverdistro.ErrDKMSInconsistent) {
+		return err
+	}
+	printer.Logger.Warn("DKMS reports that the installed module differs from the built one. "+
+		"Using the built module; a later modprobe may load a different one.",
+		printer.Logger.Args("err", err.Error()))
+	return nil
 }
