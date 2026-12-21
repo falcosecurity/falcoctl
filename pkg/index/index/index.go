@@ -201,7 +201,10 @@ func (i *Index) ReadBytes(bytes []byte) error {
 	}
 
 	i.entryByName = make(map[string]*Entry, len(i.Entries))
-	for _, e := range i.Entries {
+	for k, e := range i.Entries {
+		if e == nil {
+			return fmt.Errorf("empty entry found at position %d", k)
+		}
 		if _, ok := i.entryByName[e.Name]; ok {
 			return fmt.Errorf("duplicate entry found: %s", e.Name)
 		}

@@ -241,3 +241,16 @@ func TestConfig(t *testing.T) {
 		t.Error(fmt.Errorf("entry \"test\" not found"))
 	}
 }
+
+func TestReadBytesEmptyEntry(t *testing.T) {
+	for _, data := range []string{
+		"-\n",
+		"- null\n",
+		"- name: foo\n-\n",
+	} {
+		i := New("name")
+		if err := i.ReadBytes([]byte(data)); err == nil {
+			t.Errorf("expected error for index %q, got nil", data)
+		}
+	}
+}
