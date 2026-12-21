@@ -22,6 +22,8 @@ import (
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
+const testOSLinux = "linux"
+
 // TestPlatformsFromIndexSkipsEntriesWithoutPlatform covers an image index that
 // carries an entry with no platform, which the spec allows (an attestation or
 // referrers entry, for example). Descriptor.Platform is a pointer, so before the
@@ -37,11 +39,11 @@ func TestPlatformsFromIndexSkipsEntriesWithoutPlatform(t *testing.T) {
 			},
 			{
 				MediaType: v1.MediaTypeImageManifest,
-				Platform:  &v1.Platform{OS: "linux", Architecture: "amd64"},
+				Platform:  &v1.Platform{OS: testOSLinux, Architecture: "amd64"},
 			},
 			{
 				MediaType: v1.MediaTypeImageManifest,
-				Platform:  &v1.Platform{OS: "linux", Architecture: "arm64"},
+				Platform:  &v1.Platform{OS: testOSLinux, Architecture: "arm64"},
 			},
 		},
 	}
