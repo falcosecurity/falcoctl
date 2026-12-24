@@ -131,8 +131,8 @@ func NewArtifactInstallCmd(ctx context.Context, opt *options.Common) *cobra.Comm
 			if f == nil {
 				// should never happen
 				return fmt.Errorf("unable to retrieve flag %q", options.FlagAssetsFilesDir)
-			} else if !f.Changed && viper.IsSet(config.ArtifactFollowAssetsDirKey) {
-				val := viper.Get(config.ArtifactFollowAssetsDirKey)
+			} else if !f.Changed && viper.IsSet(config.ArtifactInstallAssetsDirKey) {
+				val := viper.Get(config.ArtifactInstallAssetsDirKey)
 				if err := cmd.Flags().Set(f.Name, fmt.Sprintf("%v", val)); err != nil {
 					return fmt.Errorf("unable to overwrite %q flag: %w", options.FlagAssetsFilesDir, err)
 				}
