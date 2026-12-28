@@ -17,6 +17,7 @@ package pull
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"runtime"
 
@@ -58,6 +59,10 @@ type pullOptions struct {
 }
 
 func (o *pullOptions) Validate() error {
+	if len(o.Artifact.Platforms) > 1 {
+		return errors.New("--platform can be specified only one time for pull")
+	}
+
 	return o.Artifact.Validate()
 }
 

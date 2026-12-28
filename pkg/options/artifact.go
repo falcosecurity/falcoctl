@@ -101,11 +101,6 @@ func (art *Artifact) AddFlags(cmd *cobra.Command) error {
 		if err := cmd.MarkFlagRequired("version"); err != nil {
 			return err
 		}
-
-	case "pull":
-		if len(art.Platforms) > 1 {
-			return fmt.Errorf("--platform can be specified only one time for pull")
-		}
 	}
 
 	return nil

@@ -322,6 +322,19 @@ var registryPullTests = Describe("pull", func() {
 			pullAssertFailedBehavior(registryPullUsage, "not found: no matching manifest was found in the manifest list")
 		})
 
+		When("--platform is specified more than once", func() {
+			BeforeEach(func() {
+				configDir := GinkgoT().TempDir()
+				configFile := filepath.Join(configDir, ".config")
+				_, err := os.Create(configFile)
+				Expect(err).To(BeNil())
+				args = []string{registryCmd, pullCmd, registry + repoAndTag, "--plain-http",
+					"--platform", testPluginPlatform1, "--platform", "linux/arm64", "--config", configFile}
+			})
+
+			pullAssertFailedBehavior(registryPullUsage, "ERROR --platform can be specified only one time for pull")
+		})
+
 	})
 
 })
