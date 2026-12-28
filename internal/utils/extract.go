@@ -46,6 +46,7 @@ func ExtractTarGz(ctx context.Context, gzipStream io.Reader, destDir string, str
 	if err != nil {
 		return nil, err
 	}
+	defer uncompressedStream.Close()
 
 	tarReader := tar.NewReader(uncompressedStream)
 	for {
@@ -82,6 +83,9 @@ func ExtractTarGz(ctx context.Context, gzipStream io.Reader, destDir string, str
 
 		switch header.Typeflag {
 		case tar.TypeDir:
+			if err := checkNoSymlinkTraversal(destDir, path); err != nil {
+				return nil, err
+			}
 			if err = os.MkdirAll(path, info.Mode()); err != nil {
 				return nil, err
 			}
@@ -99,8 +103,10 @@ func ExtractTarGz(ctx context.Context, gzipStream io.Reader, destDir string, str
 				return nil, err
 			}
 			if written, err := io.CopyN(outFile, tarReader, header.Size); err != nil {
+				_ = outFile.Close()
 				return nil, err
 			} else if written != header.Size {
+				_ = outFile.Close()
 				return nil, io.ErrShortWrite
 			}
 			if err = outFile.Close(); err != nil {

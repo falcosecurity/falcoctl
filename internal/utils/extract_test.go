@@ -314,3 +314,37 @@ func TestExtractTarGz_RejectsLinkEntries(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractTarGz_DirRejectsPreexistingSymlink(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{
+		Name:     "evildir/escaped/",
+		Typeflag: tar.TypeDir,
+		Mode:     0o755,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	dest := t.TempDir()
+	outside := t.TempDir()
+	canary := filepath.Join(outside, "escaped")
+	if err := os.Symlink(outside, filepath.Join(dest, "evildir")); err != nil {
+		t.Skipf("cannot create symlink on this platform: %v", err)
+	}
+
+	_, err := ExtractTarGz(context.Background(), &buf, dest, 0)
+	if err == nil {
+		t.Fatalf("expected directory extraction through pre-existing symlink to be rejected, got nil error")
+	}
+	if _, statErr := os.Stat(canary); !os.IsNotExist(statErr) {
+		t.Fatalf("canary directory %q was created through symlink (stat err: %v)", canary, statErr)
+	}
+}
