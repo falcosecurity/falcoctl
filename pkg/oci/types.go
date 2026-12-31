@@ -184,7 +184,7 @@ func (rc *ArtifactConfig) ParseRequirements(requirements ...string) error {
 	for _, d := range requirements {
 		// todo: validate name
 		parts := strings.Split(d, ":")
-		if len(parts) != 2 {
+		if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
 			return fmt.Errorf(`cannot parse "%s"`, d)
 		}
 
