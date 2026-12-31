@@ -59,7 +59,7 @@ type pullOptions struct {
 }
 
 func (o *pullOptions) Validate() error {
-	if len(o.Artifact.Platforms) > 1 {
+	if len(o.Platforms) > 1 {
 		return errors.New("--platform can be specified only one time for pull")
 	}
 
