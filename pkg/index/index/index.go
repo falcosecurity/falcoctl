@@ -342,25 +342,6 @@ func (m *MergedIndexes) ResolveReference(name string) (string, error) {
 	return ref, nil
 }
 
-func parseIndexRef(name string) (entryName, tag, digest string, err error) {
-	switch {
-	case !strings.ContainsAny(name, ":@"):
-		entryName = name
-	case strings.Contains(name, ":") && !strings.Contains(name, "@"):
-		splittedName := strings.Split(name, ":")
-		entryName = splittedName[0]
-		tag = splittedName[1]
-	case strings.Contains(name, "@"):
-		splittedName := strings.Split(name, "@")
-		entryName = splittedName[0]
-		digest = splittedName[1]
-	default:
-		return "", "", "", fmt.Errorf("cannot parse %q", name)
-	}
-
-	return entryName, tag, digest, nil
-}
-
 // levenshteinDistance computes the edit distance between two strings.
 func levenshteinDistance(s, t string) int {
 	s = strings.ToLower(s)
@@ -410,3 +391,23 @@ func score(s, t string) float64 {
 	// a ratio.
 	return (longerLen - float64(distance)) / longerLen
 }
+
+func parseIndexRef(name string) (entryName, tag, digest string, err error) {
+	if name == "" {
+		return "", "", "", fmt.Errorf("invalid index reference %q: name must not be empty", name)
+	}
+	if strings.Contains(name, "@") {
+		entryName, digest, _ = strings.Cut(name, "@")
+		if entryName == "" || digest == "" || strings.Contains(entryName, ":") || strings.Contains(digest, "@") {
+			return "", "", "", fmt.Errorf("invalid index reference %q: expected the form name@sha256:hexdigest", name)
+		}
+		if algo, hex, ok := strings.Cut(digest, ":"); ok && (algo == "" || hex == "" || strings.Contains(hex, ":")) {
+			return "", "", "", fmt.Errorf("invalid index reference %q: expected the form name@sha256:hexdigest", name)
+		}
+		return entryName, "", digest, nil
+	}
+	entryName, tag, hasTag := strings.Cut(name, ":")
+	if entryName == "" || (hasTag && (tag == "" || strings.Contains(tag, ":"))) {
+		return "", "", "", fmt.Errorf("invalid index reference %q: expected the form name or name:version", name)
+	}
+	return entryName, tag, 
