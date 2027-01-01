@@ -235,6 +235,10 @@ func NewArtifactFollowCmd(ctx context.Context, opt *options.Common) *cobra.Comma
 				}
 			}
 
+			if o.cron == "" && o.every <= 0 {
+				return fmt.Errorf("invalid value for --every: %s. It must be greater than zero", o.every)
+			}
+
 			// Validate startup behavior value.
 			switch follower.StartupBehavior(o.startupBehavior) {
 			case follower.StartupBehaviorSkip, follower.StartupBehaviorJitter, follower.StartupBehaviorImmediate:
