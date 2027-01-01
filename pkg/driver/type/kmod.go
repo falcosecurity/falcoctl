@@ -120,6 +120,9 @@ func (k *kmod) Cleanup(printer *output.Printer, driverName string) error {
 				printer.Logger.Warn("Removing failed.", printer.Logger.Args("version", dVer))
 			}
 		}
+		if err := scanner.Err(); err != nil {
+			printer.Logger.Warn("Reading kernel module versions failed.", printer.Logger.Args("reason", err))
+		}
 	}
 	return nil
 }
