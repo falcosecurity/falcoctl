@@ -187,8 +187,7 @@ func (rc *ArtifactConfig) ParseRequirements(requirements ...string) error {
 		if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
 			return fmt.Errorf(`cannot parse "%s"`, d)
 		}
-
-		rc.SetRequirement(parts[0], parts[1])
+		rc.SetRequirement(strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]))
 	}
 	return nil
 }
