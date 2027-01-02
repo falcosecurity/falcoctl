@@ -25,7 +25,7 @@ import (
 	"sort"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 	"oras.land/oras-go/v2/registry"
 
 	"github.com/falcosecurity/falcoctl/pkg/index/config"
