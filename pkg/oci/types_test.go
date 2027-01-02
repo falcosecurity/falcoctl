@@ -46,3 +46,33 @@ func TestParseDepedencies(t *testing.T) {
 		t.Fatal("second dep should have no alternatives, got:", ac.Dependencies[1])
 	}
 }
+
+func TestParseRequirements(t *testing.T) {
+	t.Run("valid requirement", func(t *testing.T) {
+		ac := ArtifactConfig{}
+		if err := ac.ParseRequirements("my-requirement:1.0.0"); err != nil {
+			t.Fatal(err)
+		}
+		if len(ac.Requirements) != 1 {
+			t.Fatal("expected exactly 1 requirement, got:", ac.Requirements)
+		}
+		if ac.Requirements[0].Name != "my-requirement" {
+			t.Fatal("requirement name does not match, got:", ac.Requirements[0])
+		}
+		if ac.Requirements[0].Version != "1.0.0" {
+			t.Fatal("requirement version does not match, got:", ac.Requirements[0])
+		}
+	})
+
+	for _, requirement := range []string{":", ":1.0", "name:", " : ", " :1.0", "name: "} {
+		t.Run("rejects "+requirement, func(t *testing.T) {
+			ac := ArtifactConfig{}
+			if err := ac.ParseRequirements(requirement); err == nil {
+				t.Fatal("expected an error for requirement:", requirement)
+			}
+			if len(ac.Requirements) != 0 {
+				t.Fatal("expected no requirements to be stored, got:", ac.Requirements)
+			}
+		})
+	}
+}
