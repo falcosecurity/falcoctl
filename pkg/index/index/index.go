@@ -411,3 +411,4 @@ func parseIndexRef(name string) (entryName, tag, digest string, err error) {
 		return "", "", "", fmt.Errorf("invalid index reference %q: expected the form name or name:version", name)
 	}
 	return entryName, tag, 
+ "", nil}
