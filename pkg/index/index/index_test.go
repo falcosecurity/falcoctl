@@ -254,3 +254,41 @@ func TestReadBytesEmptyEntry(t *testing.T) {
 		}
 	}
 }
+
+func TestParseIndexRef(t *testing.T) {
+	valid := []struct {
+		ref       string
+		entryName string
+		tag       string
+		digest    string
+	}{
+		{ref: "cloudtrail", entryName: "cloudtrail"},
+		{ref: "cloudtrail:0.5.1", entryName: "cloudtrail", tag: "0.5.1"},
+		{ref: "cloudtrail@sha256:abc123", entryName: "cloudtrail", digest: "sha256:abc123"},
+	}
+	for _, tc := range valid {
+		entryName, tag, digest, err := parseIndexRef(tc.ref)
+		if err != nil {
+			t.Errorf("expected no error for index reference %q, got %v", tc.ref, err)
+			continue
+		}
+		if entryName != tc.entryName || tag != tc.tag || digest != tc.digest {
+			t.Errorf("unexpected parse of index reference %q: got name %q, tag %q, digest %q", tc.ref, entryName, tag, digest)
+		}
+	}
+
+	invalid := []string{
+		"cloudtrail:1.0:extra",
+		"cloudtrail@sha256:abc@extra",
+		"cloudtrail:",
+		"cloudtrail@",
+		"",
+		":1.0",
+		"@sha256:abc123",
+	}
+	for _, ref := range invalid {
+		if _, _, _, err := parseIndexRef(ref); err == nil {
+			t.Errorf("expected error for index reference %q, got nil", ref)
+		}
+	}
+}
